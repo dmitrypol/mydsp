@@ -24,6 +24,6 @@ if(BUILD_TESTING)
     add_test(NAME dsp-server_integration
         COMMAND "${TCLSH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_integration.tcl" "$<TARGET_FILE:dsp-server>")
     add_test(NAME dsp-cli_integration
-        COMMAND "${TCLSH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_integration.tcl" "$<TARGET_FILE:dsp-cli>")
+        COMMAND "${TCLSH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_integration.tcl" "$<TARGET_FILE:dsp-cli>" "$<TARGET_FILE:dsp-server>")
     set_tests_properties(dsp-server_integration dsp-cli_integration PROPERTIES TIMEOUT 15)
 endif()
