@@ -59,3 +59,5 @@ tmp/*
 .codegraph
 docs/*
 build/*
+/dsp-server
+/dsp-cli

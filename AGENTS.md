@@ -1,4 +1,4 @@
-Use https://valkey.io/topics/protocol/ RESP3 as guidance to build simple custom protocol called QSP.  
+Use https://valkey.io/topics/protocol/ RESP3 as guidance to build simple custom protocol called DSP.  
 Focus on code readability
 Keep each function up to 25 lines, each file no more than 500 lines
 Each function does one thing, and its name says what

@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.16)
+project(mydsp LANGUAGES C)
+
+add_executable(dsp-server src/server.c)
+add_executable(dsp-cli src/cli.c)
+
+foreach(target IN ITEMS dsp-server dsp-cli)
+    target_compile_features(${target} PRIVATE c_std_11)
+    set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:${target}>" "${CMAKE_SOURCE_DIR}/${target}"
+        BYPRODUCTS "${CMAKE_SOURCE_DIR}/${target}"
+        VERBATIM)
+endforeach()
+
+include(CTest)
+if(BUILD_TESTING)
+    find_program(TCLSH_EXECUTABLE NAMES tclsh)
+    if(NOT TCLSH_EXECUTABLE)
+        message(FATAL_ERROR "Tcl is required for tests; install Tcl or set BUILD_TESTING=OFF")
+    endif()
+    add_test(NAME dsp-server_integration
+        COMMAND "${TCLSH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_integration.tcl" "$<TARGET_FILE:dsp-server>")
+    add_test(NAME dsp-cli_integration
+        COMMAND "${TCLSH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_integration.tcl" "$<TARGET_FILE:dsp-cli>")
+    set_tests_properties(dsp-server_integration dsp-cli_integration PROPERTIES TIMEOUT 15)
+endif()
