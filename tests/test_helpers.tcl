@@ -1,8 +1,8 @@
 # Shared helpers for the integration tests: start and stop a dsp-server process.
 
-# Starts the server and waits for its banner; returns the pipe channel (pass to serverStop).
-proc serverStart {executable port} {
-    set channel [open [list | $executable] r]
+# Starts the server with any extra flags and waits for its banner; returns the pipe channel (pass to serverStop).
+proc serverStart {executable port args} {
+    set channel [open [list | $executable {*}$args] r]
     set bannerLine [gets $channel]
     if {$bannerLine ne "DSP server listening on port $port"} {
         error "Unexpected server banner: $bannerLine"

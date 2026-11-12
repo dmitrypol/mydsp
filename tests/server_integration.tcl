@@ -1,12 +1,35 @@
-# Check client connections and startup failure when TCP port 6379 is occupied.
+# Check client connections, the --verbose flag, and startup failure when TCP port 6379 is occupied.
 source [file join [file dirname [info script]] test_helpers.tcl]
 set serverExecutable [file normalize [lindex $argv 0]]
 set serverPort 6379
+set quietWaitMilliseconds 200
 
-# Connects to the server and disconnects; returns nothing.
-proc clientConnect {port} {
+# Connects to the server, sends one PING line, and disconnects; returns nothing.
+proc clientSendPing {port} {
     set clientSocket [socket 127.0.0.1 $port]
+    fconfigure $clientSocket -translation binary
+    puts -nonewline $clientSocket "PING\r\n"
+    flush $clientSocket
     close $clientSocket
+}
+
+# Checks that the server printed the PING it received; returns nothing.
+proc serverExpectLoggedPing {serverChannel} {
+    set loggedLine [gets $serverChannel]
+    if {$loggedLine ne "PING"} {
+        error "Expected server to print PING, got: $loggedLine"
+    }
+}
+
+# Waits briefly and checks that the server printed nothing; returns nothing.
+proc serverExpectSilence {serverChannel waitMilliseconds} {
+    after $waitMilliseconds
+    fconfigure $serverChannel -blocking 0
+    set output [read $serverChannel]
+    fconfigure $serverChannel -blocking 1
+    if {$output ne ""} {
+        error "Expected server to print nothing without --verbose, got: $output"
+    }
 }
 
 # Checks that another server exits with a bind error; returns nothing.
@@ -29,9 +52,19 @@ proc serverStartupReject {executable} {
 
 set serverChannel [serverStart $serverExecutable $serverPort]
 try {
-    clientConnect $serverPort
+    clientSendPing $serverPort
+    serverExpectSilence $serverChannel $quietWaitMilliseconds
     serverStartupReject $serverExecutable
-    clientConnect $serverPort
+} finally {
+    serverStop $serverChannel
+}
+
+set serverChannel [serverStart $serverExecutable $serverPort --verbose]
+try {
+    clientSendPing $serverPort
+    serverExpectLoggedPing $serverChannel
+    clientSendPing $serverPort
+    serverExpectLoggedPing $serverChannel
 } finally {
     serverStop $serverChannel
 }
