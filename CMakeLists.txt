@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(mydsp LANGUAGES C)
 
-add_executable(dsp-server src/server.c)
-add_executable(dsp-cli src/cli.c)
+add_executable(dsp-server src/server.c src/network.c)
+add_executable(dsp-cli src/cli.c src/network.c)
 
 foreach(target IN ITEMS dsp-server dsp-cli)
     target_compile_features(${target} PRIVATE c_std_11)

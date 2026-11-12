@@ -3,6 +3,8 @@
 /* Expose POSIX socket APIs while compiling as strict C11. */
 #define _POSIX_C_SOURCE 200809L
 
+#include "network.h"
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdio.h>
@@ -11,19 +13,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#define SERVER_PORT 6379
 #define SERVER_READ_BUFFER_SIZE_BYTES 4096
 #define SERVER_VERBOSE_FLAG "--verbose"
 
-/* Reports a failed socket call named by operation and closes the socket; returns -1. */
-static int serverSocketFail(int socketDescriptor, const char *operation)
-{
-    perror(operation);
-    close(socketDescriptor);
-    return -1;
-}
-
-/* Binds the socket to all IPv4 interfaces at SERVER_PORT; returns 0 on success, -1 on error. */
+/* Binds the socket to all IPv4 interfaces at NETWORK_DEFAULT_PORT; returns 0 on success, -1 on error. */
 static int serverSocketBind(int socketDescriptor)
 {
     struct sockaddr_in address;
@@ -31,7 +24,7 @@ static int serverSocketBind(int socketDescriptor)
     memset(&address, 0, sizeof(address));
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_ANY);
-    address.sin_port = htons(SERVER_PORT);
+    address.sin_port = htons(NETWORK_DEFAULT_PORT);
     return bind(socketDescriptor, (struct sockaddr *)&address, sizeof(address));
 }
 
@@ -46,13 +39,13 @@ static int serverListenOpen(void)
         return -1;
     }
     if (setsockopt(listenDescriptor, SOL_SOCKET, SO_REUSEADDR, &reuseAddressEnabled, sizeof(reuseAddressEnabled)) != 0) {
-        return serverSocketFail(listenDescriptor, "setsockopt (SO_REUSEADDR)");
+        return networkSocketFail(listenDescriptor, "setsockopt (SO_REUSEADDR)");
     }
     if (serverSocketBind(listenDescriptor) != 0) {
-        return serverSocketFail(listenDescriptor, "bind");
+        return networkSocketFail(listenDescriptor, "bind");
     }
     if (listen(listenDescriptor, SOMAXCONN) != 0) {
-        return serverSocketFail(listenDescriptor, "listen");
+        return networkSocketFail(listenDescriptor, "listen");
     }
     return listenDescriptor;
 }
@@ -105,7 +98,7 @@ int main(int argc, char **argv)
     if (listenDescriptor < 0) {
         return EXIT_FAILURE;
     }
-    printf("DSP server listening on port %d\n", SERVER_PORT);
+    printf("DSP server listening on port %d\n", NETWORK_DEFAULT_PORT);
     fflush(stdout);
     serverClientsAccept(listenDescriptor, verboseEnabled);
     return EXIT_SUCCESS;

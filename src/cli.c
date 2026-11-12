@@ -3,6 +3,8 @@
 /* Expose POSIX socket APIs while compiling as strict C11. */
 #define _POSIX_C_SOURCE 200809L
 
+#include "network.h"
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdio.h>
@@ -12,18 +14,9 @@
 #include <unistd.h>
 
 #define CLI_SERVER_HOST "127.0.0.1"
-#define CLI_SERVER_PORT 6379
 #define CLI_LINE_BUFFER_SIZE_BYTES 4096
 
-/* Reports a failed socket call named by operation and closes the socket; returns -1. */
-static int cliSocketFail(int socketDescriptor, const char *operation)
-{
-    perror(operation);
-    close(socketDescriptor);
-    return -1;
-}
-
-/* Opens a TCP connection to CLI_SERVER_HOST:CLI_SERVER_PORT; returns its descriptor (caller closes), or -1. */
+/* Opens a TCP connection to CLI_SERVER_HOST:NETWORK_DEFAULT_PORT; returns its descriptor (caller closes), or -1. */
 static int cliConnectOpen(void)
 {
     struct sockaddr_in address;
@@ -35,12 +28,12 @@ static int cliConnectOpen(void)
     }
     memset(&address, 0, sizeof(address));
     address.sin_family = AF_INET;
-    address.sin_port = htons(CLI_SERVER_PORT);
+    address.sin_port = htons(NETWORK_DEFAULT_PORT);
     if (inet_pton(AF_INET, CLI_SERVER_HOST, &address.sin_addr) != 1) {
-        return cliSocketFail(socketDescriptor, "inet_pton");
+        return networkSocketFail(socketDescriptor, "inet_pton");
     }
     if (connect(socketDescriptor, (struct sockaddr *)&address, sizeof(address)) != 0) {
-        return cliSocketFail(socketDescriptor, "connect");
+        return networkSocketFail(socketDescriptor, "connect");
     }
     return socketDescriptor;
 }
@@ -63,7 +56,7 @@ int main(void)
     if (socketDescriptor < 0) {
         return EXIT_FAILURE;
     }
-    printf("Connected to %s:%d\n", CLI_SERVER_HOST, CLI_SERVER_PORT);
+    printf("Connected to %s:%d\n", CLI_SERVER_HOST, NETWORK_DEFAULT_PORT);
     fflush(stdout);
     cliInputForward(socketDescriptor);
     close(socketDescriptor);
