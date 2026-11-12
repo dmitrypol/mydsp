@@ -4,6 +4,7 @@ Keep each function up to 25 lines, each file no more than 500 lines
 Each function does one thing, and its name says what
 Put a short comment above every function saying what it does, what it returns, and who frees anything it allocates
 One if statement per line. No chained assignments or clever pointer tricks.
+Look for opportunities to DRY up code and extract repeated logic into helper functions.
 Keep application source code and headers in src/, with a handful of small, focused modules.
 
 Inside every .c file, in this order
