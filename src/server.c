@@ -16,6 +16,8 @@
 #define SERVER_READ_BUFFER_SIZE_BYTES 4096
 #define SERVER_VERBOSE_FLAG "--verbose"
 
+static int serverVerboseEnabled = 0;
+
 /* Binds the socket to all IPv4 interfaces at NETWORK_DEFAULT_PORT; returns 0 on success, -1 on error. */
 static int serverSocketBind(int socketDescriptor)
 {
@@ -50,25 +52,24 @@ static int serverListenOpen(void)
     return listenDescriptor;
 }
 
-/* Checks whether SERVER_VERBOSE_FLAG was passed on the command line; returns 1 if so, else 0. */
-static int serverArgsVerbose(int argc, char **argv)
+/* Enables verbose output when SERVER_VERBOSE_FLAG is passed; returns nothing and allocates nothing. */
+static void serverArgsParse(int argc, char **argv)
 {
     for (int argIndex = 1; argIndex < argc; argIndex++) {
         if (strcmp(argv[argIndex], SERVER_VERBOSE_FLAG) == 0) {
-            return 1;
+            serverVerboseEnabled = 1;
         }
     }
-    return 0;
 }
 
-/* Reads from a client until it disconnects, printing each chunk to stdout when verboseEnabled; returns nothing. */
-static void serverClientServe(int clientDescriptor, int verboseEnabled)
+/* Reads until the client disconnects, printing chunks when serverVerboseEnabled; closes the socket and returns nothing. */
+static void serverClientServe(int clientDescriptor)
 {
     char readBuffer[SERVER_READ_BUFFER_SIZE_BYTES];
     ssize_t readSizeBytes = read(clientDescriptor, readBuffer, sizeof(readBuffer));
 
     while (readSizeBytes > 0) {
-        if (verboseEnabled) {
+        if (serverVerboseEnabled) {
             fwrite(readBuffer, 1, (size_t)readSizeBytes, stdout);
             fflush(stdout);
         }
@@ -78,13 +79,13 @@ static void serverClientServe(int clientDescriptor, int verboseEnabled)
 }
 
 /* Accepts and serves clients one at a time, forever; returns nothing. */
-static void serverClientsAccept(int listenDescriptor, int verboseEnabled)
+static void serverClientsAccept(int listenDescriptor)
 {
     for (;;) {
         int clientDescriptor = accept(listenDescriptor, NULL, NULL);
 
         if (clientDescriptor >= 0) {
-            serverClientServe(clientDescriptor, verboseEnabled);
+            serverClientServe(clientDescriptor);
         }
     }
 }
@@ -92,7 +93,7 @@ static void serverClientsAccept(int listenDescriptor, int verboseEnabled)
 /* Starts the server; returns EXIT_FAILURE if the port cannot be opened, never returns otherwise. */
 int main(int argc, char **argv)
 {
-    int verboseEnabled = serverArgsVerbose(argc, argv);
+    serverArgsParse(argc, argv);
     int listenDescriptor = serverListenOpen();
 
     if (listenDescriptor < 0) {
@@ -100,6 +101,6 @@ int main(int argc, char **argv)
     }
     printf("DSP server listening on port %d\n", NETWORK_DEFAULT_PORT);
     fflush(stdout);
-    serverClientsAccept(listenDescriptor, verboseEnabled);
+    serverClientsAccept(listenDescriptor);
     return EXIT_SUCCESS;
 }

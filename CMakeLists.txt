@@ -1,13 +1,19 @@
 cmake_minimum_required(VERSION 3.16)
 project(mydsp LANGUAGES C)
 
-add_executable(dsp-server src/server.c src/network.c)
-add_executable(dsp-cli src/cli.c src/network.c)
+add_library(dsp-common STATIC src/network.c)
+target_include_directories(dsp-common PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+add_executable(dsp-server src/server.c)
+add_executable(dsp-cli src/cli.c)
 
-foreach(target IN ITEMS dsp-server dsp-cli)
+foreach(target IN ITEMS dsp-common dsp-server dsp-cli)
     target_compile_features(${target} PRIVATE c_std_11)
     set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+endforeach()
+
+foreach(target IN ITEMS dsp-server dsp-cli)
+    target_link_libraries(${target} PRIVATE dsp-common)
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "$<TARGET_FILE:${target}>" "${CMAKE_SOURCE_DIR}/${target}"
