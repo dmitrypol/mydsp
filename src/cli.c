@@ -4,6 +4,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "network.h"
+#include "protocol.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -38,13 +39,19 @@ static int cliConnectOpen(void)
     return socketDescriptor;
 }
 
-/* Sends each line of stdin to the server until stdin ends; returns nothing. */
+/* Encodes and sends stdin lines; returns nothing and frees each encoded buffer. */
 static void cliInputForward(int socketDescriptor)
 {
     char lineBuffer[CLI_LINE_BUFFER_SIZE_BYTES];
 
     while (fgets(lineBuffer, sizeof(lineBuffer), stdin) != NULL) {
-        write(socketDescriptor, lineBuffer, strlen(lineBuffer));
+        char *encodedString = protocolEncodeString(lineBuffer);
+
+        if (encodedString == NULL) {
+            return;
+        }
+        write(socketDescriptor, encodedString, strlen(encodedString));
+        free(encodedString);
     }
 }
 

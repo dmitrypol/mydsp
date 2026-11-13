@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="dsp-server" type="CMakeRunConfiguration" factoryName="Application" PROGRAM_PARAMS="--verbose" REDIRECT_INPUT="false" ELEVATE="false" USE_EXTERNAL_CONSOLE="false" EMULATE_TERMINAL="false" PASS_PARENT_ENVS_2="true" PROJECT_NAME="mydsp" TARGET_NAME="dsp-server" CONFIG_NAME="Debug" RUN_TARGET_PROJECT_NAME="mydsp" RUN_TARGET_NAME="dsp-server">
+  <configuration default="false" name="dsp-server" type="CMakeRunConfiguration" factoryName="Application" PROGRAM_PARAMS="--verbose" REDIRECT_INPUT="false" ELEVATE="false" USE_EXTERNAL_CONSOLE="false" EMULATE_TERMINAL="true" PASS_PARENT_ENVS_2="true" PROJECT_NAME="mydsp" TARGET_NAME="dsp-server" CONFIG_NAME="Debug" RUN_TARGET_PROJECT_NAME="mydsp" RUN_TARGET_NAME="dsp-server">
     <method v="2">
       <option name="com.jetbrains.cidr.execution.CidrBuildBeforeRunTaskProvider$BuildBeforeRunTask" enabled="true" />
     </method>
