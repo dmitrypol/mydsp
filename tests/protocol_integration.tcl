@@ -32,4 +32,25 @@ foreach value {"" abc 7tail 9223372036854775808 -9223372036854775809} {
         error "Expected integer input '$value' to be rejected with exit status 1"
     }
 }
-puts "PASS: protocol string and integer integration check"
+
+protocolExpectEncoded $driverExecutable decode-string "\$5\r\nhello\r\n" "hello"
+protocolExpectEncoded $driverExecutable decode-string "\$0\r\n\r\n" ""
+protocolExpectEncoded $driverExecutable decode-string "\$4\r\na\r\nb\r\n" "a\r\nb"
+protocolExpectEncoded $driverExecutable decode-string "\$6\r\nhéllo\r\n" $utf8Bytes
+protocolExpectEncoded $driverExecutable decode-string "\$12\r\nhello world!\r\n" "hello world!"
+
+foreach frame [list "" "hello" ":5\r\nhello\r\n" "\$" "\$5" "\$5\r" \
+    "\$\r\n\r\n" "\$-1\r\n\r\n" "\$+5\r\nhello\r\n" "\$ 5\r\nhello\r\n" \
+    "\$5x\r\nhello\r\n" "\$5\nhello\r\n" "\$5\rxhello\r\n" \
+    "\$5\r\n" "\$5\r\nhell" "\$5\r\nhello" "\$5\r\nhello\r" \
+    "\$4\r\nhello\r\n" "\$6\r\nhello\r\n" "\$5\r\nhello\n\r" \
+    "\$0\r\n" "\$5\r\nhello\r\nextra" "\$0\r\n\r\n\$0\r\n\r\n" \
+    "\$18446744073709551615\r\n\r\n" "\$18446744073709551616\r\n\r\n" \
+    "\$999999999999999999999999999999999999\r\n\r\n"] {
+    set failed [catch {exec $driverExecutable decode-string $frame} output options]
+    if {!$failed || [lindex [dict get $options -errorcode] 0] ne "CHILDSTATUS" ||
+        [lindex [dict get $options -errorcode] 2] != 1} {
+        error "Expected string frame [binary encode hex $frame] to be rejected with exit status 1"
+    }
+}
+puts "PASS: protocol string encoding/decoding and integer integration check"

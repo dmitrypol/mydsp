@@ -1,4 +1,4 @@
-/* Test-only bridge from a type selector and value to the protocol encoder. */
+/* Test-only bridge from an operation selector and value to the protocol module. */
 
 #include "protocol.h"
 
@@ -27,7 +27,7 @@ static char *driverIntegerEncode(const char *value)
     return protocolEncodeInteger((int64_t)parsedValue);
 }
 
-/* Encodes the requested type; returns a buffer (caller frees), or NULL on unsupported type/encoding failure. */
+/* Processes the requested operation; returns a buffer (caller frees), or NULL on unsupported operation or protocol failure. */
 static char *driverValueEncode(const char *type, const char *value)
 {
     if (strcmp(type, "string") == 0) {
@@ -36,10 +36,13 @@ static char *driverValueEncode(const char *type, const char *value)
     if (strcmp(type, "integer") == 0) {
         return driverIntegerEncode(value);
     }
+    if (strcmp(type, "decode-string") == 0) {
+        return protocolDecodeString(value);
+    }
     return NULL;
 }
 
-/* Encodes the selected value to stdout; returns an exit status and frees the encoded buffer. */
+/* Writes the selected result to stdout; returns an exit status and frees the result buffer. */
 int main(int argc, char **argv)
 {
     char *encodedString;
