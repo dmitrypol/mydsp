@@ -4,6 +4,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "network.h"
+#include "protocol.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -62,18 +63,39 @@ static void serverArgsParse(int argc, char **argv)
     }
 }
 
-/* Reads until the client disconnects, printing chunks when serverVerboseEnabled; closes the socket and returns nothing. */
+/* Decodes one string frame and print text instead of encoded bytes when verbose */
+static void serverFrameProcess(const char *frame)
+{
+    // decode
+    char *decodedString = protocolDecodeString(frame);
+
+    if (decodedString == NULL) {
+        return;
+    }
+    // print if verbose
+    if (serverVerboseEnabled) {
+        fputs(decodedString, stdout);
+        fflush(stdout);
+    }
+    free(decodedString);
+}
+
+/* Reads and processes one string frame per read; closes the socket, returns nothing, and allocates nothing. */
 static void serverClientServe(int clientDescriptor)
 {
-    char readBuffer[SERVER_READ_BUFFER_SIZE_BYTES];
-    ssize_t readSizeBytes = read(clientDescriptor, readBuffer, sizeof(readBuffer));
+    // buffer for incoming socket bytes
+    char receivedBytes[SERVER_READ_BUFFER_SIZE_BYTES];
 
-    while (readSizeBytes > 0) {
-        if (serverVerboseEnabled) {
-            fwrite(readBuffer, 1, (size_t)readSizeBytes, stdout);
-            fflush(stdout);
+    for (;;) {
+        // read from socket into buffer and record count, -1 leaves space for \0
+        ssize_t receivedSizeBytes = read(clientDescriptor, receivedBytes, sizeof(receivedBytes) - 1);
+
+        if (receivedSizeBytes <= 0) {
+            break;
         }
-        readSizeBytes = read(clientDescriptor, readBuffer, sizeof(readBuffer));
+        // marks end of received bytes so decoder expects null terminated C string
+        receivedBytes[receivedSizeBytes] = '\0';
+        serverFrameProcess(receivedBytes);
     }
     close(clientDescriptor);
 }

@@ -4,18 +4,18 @@ set serverExecutable [file normalize [lindex $argv 0]]
 set serverPort 6379
 set quietWaitMilliseconds 200
 
-# Connects to the server, sends one PING line, and disconnects; returns nothing.
-proc clientSendPing {port} {
+# Connects to the server, sends one frame, and disconnects; returns nothing and owns no allocations.
+proc clientSendFrame {port frame} {
     set clientSocket [socket 127.0.0.1 $port]
     fconfigure $clientSocket -translation binary
-    puts -nonewline $clientSocket "PING\r\n"
+    puts -nonewline $clientSocket $frame
     flush $clientSocket
     close $clientSocket
 }
 
 # Checks that the server printed the PING it received; returns nothing.
 proc serverExpectLoggedPing {serverChannel} {
-    set loggedLine [gets $serverChannel]
+    set loggedLine [read $serverChannel 4]
     if {$loggedLine ne "PING"} {
         error "Expected server to print PING, got: $loggedLine"
     }
@@ -28,7 +28,7 @@ proc serverExpectSilence {serverChannel waitMilliseconds} {
     set output [read $serverChannel]
     fconfigure $serverChannel -blocking 1
     if {$output ne ""} {
-        error "Expected server to print nothing without --verbose, got: $output"
+        error "Expected server to print nothing, got: $output"
     }
 }
 
@@ -52,7 +52,7 @@ proc serverStartupReject {executable} {
 
 set serverChannel [serverStart $serverExecutable $serverPort]
 try {
-    clientSendPing $serverPort
+    clientSendFrame $serverPort "\$4\r\nPING\r\n"
     serverExpectSilence $serverChannel $quietWaitMilliseconds
     serverStartupReject $serverExecutable
 } finally {
@@ -61,9 +61,13 @@ try {
 
 set serverChannel [serverStart $serverExecutable $serverPort --verbose]
 try {
-    clientSendPing $serverPort
+    clientSendFrame $serverPort "\$4\r\nPING\r\n"
     serverExpectLoggedPing $serverChannel
-    clientSendPing $serverPort
+    clientSendFrame $serverPort "invalid frame\r\n"
+    serverExpectSilence $serverChannel $quietWaitMilliseconds
+    clientSendFrame $serverPort "\$0\r\n\r\n"
+    serverExpectSilence $serverChannel $quietWaitMilliseconds
+    clientSendFrame $serverPort "\$4\r\nPING\r\n"
     serverExpectLoggedPing $serverChannel
 } finally {
     serverStop $serverChannel
