@@ -4,13 +4,36 @@ set serverExecutable [file normalize [lindex $argv 0]]
 set serverPort 6379
 set quietWaitMilliseconds 200
 
-# Connects to the server, sends one frame, and disconnects; returns nothing and owns no allocations.
-proc clientSendFrame {port frame} {
+# Checks exact reply bytes with a deadline; returns nothing and owns no allocations.
+proc clientExpectReply {clientSocket expectedReply} {
+    fconfigure $clientSocket -blocking 0
+    set reply ""
+    set deadline [expr {[clock milliseconds] + 2000}]
+    while {[string length $reply] < [string length $expectedReply]} {
+        append reply [read $clientSocket]
+        if {[clock milliseconds] >= $deadline || [eof $clientSocket]} {
+            error "Expected encoded echo reply, got: [binary encode hex $reply]"
+        }
+        after 10
+    }
+    if {$reply ne $expectedReply} {
+        error "Echo reply bytes differ: [binary encode hex $reply]"
+    }
+}
+
+# Sends a frame and optionally checks its reply; returns nothing and closes its socket.
+proc clientSendFrame {port frame {expectedReply ""}} {
     set clientSocket [socket 127.0.0.1 $port]
-    fconfigure $clientSocket -translation binary
-    puts -nonewline $clientSocket $frame
-    flush $clientSocket
-    close $clientSocket
+    fconfigure $clientSocket -translation binary -encoding binary
+    try {
+        puts -nonewline $clientSocket $frame
+        flush $clientSocket
+        if {$expectedReply ne ""} {
+            clientExpectReply $clientSocket $expectedReply
+        }
+    } finally {
+        close $clientSocket
+    }
 }
 
 # Checks that the server printed the PING it received; returns nothing.
@@ -52,7 +75,10 @@ proc serverStartupReject {executable} {
 
 set serverChannel [serverStart $serverExecutable $serverPort]
 try {
-    clientSendFrame $serverPort "\$4\r\nPING\r\n"
+    clientSendFrame $serverPort "\$4\r\nPING\r\n" "\$4\r\nPING\r\n"
+    clientSendFrame $serverPort "\$0\r\n\r\n" "\$0\r\n\r\n"
+    # Re-encoding normalizes the header rather than copying the received bytes.
+    clientSendFrame $serverPort "\$04\r\nPING\r\n" "\$4\r\nPING\r\n"
     serverExpectSilence $serverChannel $quietWaitMilliseconds
     serverStartupReject $serverExecutable
 } finally {
@@ -61,13 +87,13 @@ try {
 
 set serverChannel [serverStart $serverExecutable $serverPort --verbose]
 try {
-    clientSendFrame $serverPort "\$4\r\nPING\r\n"
+    clientSendFrame $serverPort "\$4\r\nPING\r\n" "\$4\r\nPING\r\n"
     serverExpectLoggedPing $serverChannel
     clientSendFrame $serverPort "invalid frame\r\n"
     serverExpectSilence $serverChannel $quietWaitMilliseconds
-    clientSendFrame $serverPort "\$0\r\n\r\n"
+    clientSendFrame $serverPort "\$0\r\n\r\n" "\$0\r\n\r\n"
     serverExpectSilence $serverChannel $quietWaitMilliseconds
-    clientSendFrame $serverPort "\$4\r\nPING\r\n"
+    clientSendFrame $serverPort "\$4\r\nPING\r\n" "\$4\r\nPING\r\n"
     serverExpectLoggedPing $serverChannel
 } finally {
     serverStop $serverChannel

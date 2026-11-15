@@ -70,6 +70,7 @@ proc cliExpectInteractive {executable serverChannel} {
 # Disconnects a real client immediately; returns nothing and closes its accepted socket.
 proc cliDisconnectClient {channel host port} {
     close $channel
+    set ::cliDisconnected 1
 }
 
 # Checks a child exit status; returns nothing and closes the caller's pipeline channel.
@@ -86,12 +87,13 @@ proc cliExpectFailedExit {channel} {
 
 # Checks that a disconnected peer produces a reported send failure; returns nothing and closes channels.
 proc cliExpectSendFailure {executable port} {
+    set ::cliDisconnected 0
     set listener [socket -server cliDisconnectClient -myaddr 127.0.0.1 $port]
     set channel [open [list | $executable 2>@1] r+]
     try {
         fconfigure $channel -buffering none
         gets $channel
-        update
+        vwait ::cliDisconnected
         after 100
         foreach line {first second third} {
             catch {puts $channel $line}

@@ -63,24 +63,33 @@ static void serverArgsParse(int argc, char **argv)
     }
 }
 
-/* Decodes one string frame and print text instead of encoded bytes when verbose */
-static void serverFrameProcess(const char *frame)
+/* Decodes, optionally logs, and echoes one string; returns 0 or -1; frees decoded and encoded text. */
+static int serverFrameProcess(int clientDescriptor, const char *frame)
 {
     // decode
     char *decodedString = protocolDecodeString(frame);
 
     if (decodedString == NULL) {
-        return;
+        return 0;
     }
     // print if verbose
     if (serverVerboseEnabled) {
         fputs(decodedString, stdout);
         fflush(stdout);
     }
+    // encode for echo back to client
+    char *encodedReply = protocolEncodeString(decodedString);
     free(decodedString);
+    if (encodedReply == NULL) {
+        return -1;
+    }
+    // echo it back to the client
+    int sendResult = networkSendAll(clientDescriptor, encodedReply, strlen(encodedReply));
+    free(encodedReply);
+    return sendResult;
 }
 
-/* Reads and processes one string frame per read; closes the socket, returns nothing, and allocates nothing. */
+/* Reads and echoes one string frame per read; closes the socket and returns nothing; owns no allocations. */
 static void serverClientServe(int clientDescriptor)
 {
     // buffer for incoming socket bytes
@@ -95,7 +104,9 @@ static void serverClientServe(int clientDescriptor)
         }
         // marks end of received bytes so decoder expects null terminated C string
         receivedBytes[receivedSizeBytes] = '\0';
-        serverFrameProcess(receivedBytes);
+        if (serverFrameProcess(clientDescriptor, receivedBytes) != 0) {
+            break;
+        }
     }
     close(clientDescriptor);
 }
