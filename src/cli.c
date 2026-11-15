@@ -39,12 +39,24 @@ static int cliConnectOpen(void)
     return socketDescriptor;
 }
 
+/* Prompts for terminal input and reads a line; returns 1 on success, 0 on EOF/error; allocates nothing. */
+static int cliInputRead(char *lineBuffer, size_t bufferSizeBytes)
+{
+    // check if input is coming from terminal
+    if (isatty(STDIN_FILENO)) {
+        printf("%s:%d> ", CLI_SERVER_HOST, NETWORK_DEFAULT_PORT);
+        fflush(stdout);
+    }
+    return fgets(lineBuffer, (int)bufferSizeBytes, stdin) != NULL;
+}
+
 /* Encodes and sends stdin lines; returns nothing and frees each encoded buffer. */
 static void cliInputForward(int socketDescriptor)
 {
     char lineBuffer[CLI_LINE_BUFFER_SIZE_BYTES];
 
-    while (fgets(lineBuffer, sizeof(lineBuffer), stdin) != NULL) {
+    // pass pointer to the beginning of array plus the size
+    while (cliInputRead(lineBuffer, sizeof(lineBuffer))) {
         char *encodedString = protocolEncodeString(lineBuffer);
 
         if (encodedString == NULL) {
