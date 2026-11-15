@@ -22,11 +22,11 @@ proc cliExpectDecoded {executable serverChannel input expected} {
 }
 
 # Opens the real CLI in a pseudo-terminal; returns a channel the caller closes.
-proc cliTerminalOpen {executable} {
+proc cliTerminalOpen {executable args} {
     if {$::tcl_platform(os) eq "Darwin"} {
-        set command [list script -q /dev/null $executable]
+        set command [list script -q /dev/null $executable {*}$args]
     } else {
-        set command [list script -q -c [list $executable] /dev/null]
+        set command [list script -q -c [list $executable {*}$args] /dev/null]
     }
     set channel [open [linsert $command 0 |] r+]
     fconfigure $channel -translation binary -encoding binary -blocking 0 -buffering none
@@ -34,10 +34,10 @@ proc cliTerminalOpen {executable} {
 }
 
 # Waits for an interactive prompt; returns nothing and owns no allocations.
-proc cliExpectPrompt {channel} {
+proc cliExpectPrompt {channel {port 6379}} {
     set output ""
     set deadline [expr {[clock milliseconds] + 2000}]
-    while {![string match "*127.0.0.1:6379> " $output]} {
+    while {![string match "*127.0.0.1:$port> " $output]} {
         append output [read $channel]
         if {[clock milliseconds] >= $deadline || [eof $channel]} {
             error "Expected interactive CLI prompt, got: $output"
@@ -47,13 +47,13 @@ proc cliExpectPrompt {channel} {
 }
 
 # Checks prompts before and after input; returns nothing and closes its terminal channel.
-proc cliExpectInteractive {executable serverChannel} {
-    set channel [cliTerminalOpen $executable]
+proc cliExpectInteractive {executable serverChannel {port 6379} args} {
+    set channel [cliTerminalOpen $executable {*}$args]
     try {
-        cliExpectPrompt $channel
+        cliExpectPrompt $channel $port
         puts -nonewline $channel "hello\n"
         flush $channel
-        cliExpectPrompt $channel
+        cliExpectPrompt $channel $port
         if {[read $serverChannel 6] ne "hello\n"} {
             error "Interactive CLI did not forward input"
         }
@@ -136,4 +136,11 @@ try {
 }
 cliExpectPeerFailure $cliExecutable $serverPort cliDisconnectClient {send:|receive server reply}
 cliExpectPeerFailure $cliExecutable $serverPort cliSendInvalidReply {Invalid server reply}
+set customPort [serverUnusedPort]
+set serverChannel [serverStart $serverExecutable $customPort --port $customPort --verbose]
+try {
+    cliExpectInteractive $cliExecutable $serverChannel $customPort --port $customPort
+} finally {
+    serverStop $serverChannel
+}
 puts "PASS: cli integration check"

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(mydsp LANGUAGES C)
 
-add_library(dsp-common STATIC src/network.c src/protocol.c)
+add_library(dsp-common STATIC src/options.c src/network.c src/protocol.c)
 target_include_directories(dsp-common PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 add_executable(dsp-server src/server.c)
 add_executable(dsp-cli src/cli.c)
@@ -31,6 +31,8 @@ if(BUILD_TESTING)
         COMMAND "${TCLSH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_integration.tcl" "$<TARGET_FILE:dsp-server>")
     add_test(NAME dsp-cli_integration
         COMMAND "${TCLSH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_integration.tcl" "$<TARGET_FILE:dsp-cli>" "$<TARGET_FILE:dsp-server>")
+    add_test(NAME dsp-port_integration
+        COMMAND "${TCLSH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/port_integration.tcl" "$<TARGET_FILE:dsp-cli>" "$<TARGET_FILE:dsp-server>")
     add_executable(dsp-protocol-driver tests/protocol_driver.c)
     target_link_libraries(dsp-protocol-driver PRIVATE dsp-common)
     target_compile_features(dsp-protocol-driver PRIVATE c_std_11)
@@ -38,5 +40,5 @@ if(BUILD_TESTING)
     target_compile_options(dsp-protocol-driver PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME dsp-protocol_integration
         COMMAND "${TCLSH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/protocol_integration.tcl" "$<TARGET_FILE:dsp-protocol-driver>")
-    set_tests_properties(dsp-server_integration dsp-cli_integration dsp-protocol_integration PROPERTIES TIMEOUT 15)
+    set_tests_properties(dsp-server_integration dsp-cli_integration dsp-port_integration dsp-protocol_integration PROPERTIES TIMEOUT 15)
 endif()

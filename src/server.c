@@ -1,8 +1,9 @@
-/* Entry point for the DSP server: listens on TCP port 6379 and accepts clients. */
+/* Entry point for the DSP server: listens on a configurable TCP port and accepts clients. */
 
 /* Expose POSIX socket APIs while compiling as strict C11. */
 #define _POSIX_C_SOURCE 200809L
 
+#include "options.h"
 #include "network.h"
 #include "protocol.h"
 
@@ -15,11 +16,11 @@
 #include <unistd.h>
 
 #define SERVER_READ_BUFFER_SIZE_BYTES 4096
-#define SERVER_VERBOSE_FLAG "--verbose"
 
 static int serverVerboseEnabled = 0;
+static int serverPortNumber = NETWORK_DEFAULT_PORT;
 
-/* Binds the socket to all IPv4 interfaces at NETWORK_DEFAULT_PORT; returns 0 on success, -1 on error. */
+/* Binds the socket to all IPv4 interfaces at serverPortNumber; returns 0 or -1; allocates nothing. */
 static int serverSocketBind(int socketDescriptor)
 {
     struct sockaddr_in address;
@@ -27,7 +28,7 @@ static int serverSocketBind(int socketDescriptor)
     memset(&address, 0, sizeof(address));
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_ANY);
-    address.sin_port = htons(NETWORK_DEFAULT_PORT);
+    address.sin_port = htons(serverPortNumber);
     return bind(socketDescriptor, (struct sockaddr *)&address, sizeof(address));
 }
 
@@ -51,16 +52,6 @@ static int serverListenOpen(void)
         return networkSocketFail(listenDescriptor, "listen");
     }
     return listenDescriptor;
-}
-
-/* Enables verbose output when SERVER_VERBOSE_FLAG is passed; returns nothing and allocates nothing. */
-static void serverArgsParse(int argc, char **argv)
-{
-    for (int argIndex = 1; argIndex < argc; argIndex++) {
-        if (strcmp(argv[argIndex], SERVER_VERBOSE_FLAG) == 0) {
-            serverVerboseEnabled = 1;
-        }
-    }
 }
 
 /* Decodes, optionally logs, and echoes one string; returns 0 or -1; frees decoded and encoded text. */
@@ -126,13 +117,15 @@ static void serverClientsAccept(int listenDescriptor)
 /* Starts the server; returns EXIT_FAILURE if the port cannot be opened, never returns otherwise. */
 int main(int argc, char **argv)
 {
-    serverArgsParse(argc, argv);
+    if (optionsServerParse(argc, argv, &serverPortNumber, &serverVerboseEnabled) != 0) {
+        return EXIT_FAILURE;
+    }
     int listenDescriptor = serverListenOpen();
 
     if (listenDescriptor < 0) {
         return EXIT_FAILURE;
     }
-    printf("DSP server listening on port %d\n", NETWORK_DEFAULT_PORT);
+    printf("DSP server listening on port %d\n", serverPortNumber);
     fflush(stdout);
     serverClientsAccept(listenDescriptor);
     return EXIT_SUCCESS;

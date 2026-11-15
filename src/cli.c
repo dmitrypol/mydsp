@@ -3,6 +3,7 @@
 /* Expose POSIX socket APIs while compiling as strict C11. */
 #define _POSIX_C_SOURCE 200809L
 
+#include "options.h"
 #include "network.h"
 #include "protocol.h"
 
@@ -18,7 +19,9 @@
 #define CLI_LINE_BUFFER_SIZE_BYTES 4096
 #define CLI_REPLY_BUFFER_SIZE_BYTES 4096
 
-/* Opens a TCP connection to CLI_SERVER_HOST:NETWORK_DEFAULT_PORT; returns its descriptor (caller closes), or -1. */
+static int cliServerPortNumber = NETWORK_DEFAULT_PORT;
+
+/* Opens a connection to CLI_SERVER_HOST at cliServerPortNumber; returns its descriptor (caller closes), or -1. */
 static int cliConnectOpen(void)
 {
     struct sockaddr_in address;
@@ -30,7 +33,7 @@ static int cliConnectOpen(void)
     }
     memset(&address, 0, sizeof(address));
     address.sin_family = AF_INET;
-    address.sin_port = htons(NETWORK_DEFAULT_PORT);
+    address.sin_port = htons(cliServerPortNumber);
     if (inet_pton(AF_INET, CLI_SERVER_HOST, &address.sin_addr) != 1) {
         return networkSocketFail(socketDescriptor, "inet_pton");
     }
@@ -45,7 +48,7 @@ static int cliInputRead(char *lineBuffer, size_t bufferSizeBytes)
 {
     // check if input is coming from terminal
     if (isatty(STDIN_FILENO)) {
-        printf("%s:%d> ", CLI_SERVER_HOST, NETWORK_DEFAULT_PORT);
+        printf("%s:%d> ", CLI_SERVER_HOST, cliServerPortNumber);
         fflush(stdout);
     }
     return fgets(lineBuffer, (int)bufferSizeBytes, stdin) != NULL;
@@ -102,14 +105,17 @@ static int cliInputForward(int socketDescriptor)
 }
 
 /* Connects and forwards stdin; returns an exit status and closes its socket; allocates nothing. */
-int main(void)
+int main(int argc, char **argv)
 {
+    if (optionsCliParse(argc, argv, &cliServerPortNumber) != 0) {
+        return EXIT_FAILURE;
+    }
     int socketDescriptor = cliConnectOpen();
 
     if (socketDescriptor < 0) {
         return EXIT_FAILURE;
     }
-    printf("Connected to %s:%d\n", CLI_SERVER_HOST, NETWORK_DEFAULT_PORT);
+    printf("Connected to %s:%d\n", CLI_SERVER_HOST, cliServerPortNumber);
     fflush(stdout);
     int exitStatus = cliInputForward(socketDescriptor);
     close(socketDescriptor);
