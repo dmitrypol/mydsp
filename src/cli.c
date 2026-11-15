@@ -1,4 +1,4 @@
-/* Entry point for the DSP command-line client: connects to the server and forwards stdin to it. */
+/* Entry point for the DSP client: sends stdin lines and displays decoded server replies. */
 
 /* Expose POSIX socket APIs while compiling as strict C11. */
 #define _POSIX_C_SOURCE 200809L
@@ -16,6 +16,7 @@
 
 #define CLI_SERVER_HOST "127.0.0.1"
 #define CLI_LINE_BUFFER_SIZE_BYTES 4096
+#define CLI_REPLY_BUFFER_SIZE_BYTES 4096
 
 /* Opens a TCP connection to CLI_SERVER_HOST:NETWORK_DEFAULT_PORT; returns its descriptor (caller closes), or -1. */
 static int cliConnectOpen(void)
@@ -50,7 +51,32 @@ static int cliInputRead(char *lineBuffer, size_t bufferSizeBytes)
     return fgets(lineBuffer, (int)bufferSizeBytes, stdin) != NULL;
 }
 
-/* Encodes and sends stdin lines; returns an exit status and frees each encoded buffer. */
+/* Reads one reply and prints its text; returns 0 or -1 and frees decoded text; assumes one complete frame per read. */
+static int cliReplyPrint(int socketDescriptor)
+{
+    char replyBuffer[CLI_REPLY_BUFFER_SIZE_BYTES];
+    // copy the bytes that arrived into the buffer
+    ssize_t receivedSizeBytes = read(socketDescriptor, replyBuffer, sizeof(replyBuffer) - 1);
+
+    if (receivedSizeBytes <= 0) {
+        fputs("Failed to receive server reply\n", stderr);
+        return -1;
+    }
+    // C string needs null terminator to mark end
+    replyBuffer[receivedSizeBytes] = '\0';
+    char *decodedString = protocolDecodeString(replyBuffer);
+    if (decodedString == NULL) {
+        fputs("Invalid server reply\n", stderr);
+        return -1;
+    }
+    // output in the cli
+    fputs(decodedString, stdout);
+    fflush(stdout);
+    free(decodedString);
+    return 0;
+}
+
+/* Sends stdin lines and prints replies; returns an exit status and frees each encoded buffer. */
 static int cliInputForward(int socketDescriptor)
 {
     char lineBuffer[CLI_LINE_BUFFER_SIZE_BYTES];
@@ -65,6 +91,9 @@ static int cliInputForward(int socketDescriptor)
         int sendResult = networkSendAll(socketDescriptor, encodedString, strlen(encodedString));
         free(encodedString);
         if (sendResult != 0) {
+            return EXIT_FAILURE;
+        }
+        if (cliReplyPrint(socketDescriptor) != 0) {
             return EXIT_FAILURE;
         }
     }

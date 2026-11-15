@@ -1,4 +1,4 @@
-# Check strings sent through the real CLI and decoded by the verbose server.
+# Check strings echoed by the real server and decoded by the CLI.
 source [file join [file dirname [info script]] test_helpers.tcl]
 set cliExecutable [file normalize [lindex $argv 0]]
 set serverExecutable [file normalize [lindex $argv 1]]
@@ -12,7 +12,7 @@ proc cliExpectDecoded {executable serverChannel input expected} {
     close $cliChannel write
     set output [read $cliChannel]
     close $cliChannel
-    if {$output ne "Connected to 127.0.0.1:6379\n"} {
+    if {$output ne "Connected to 127.0.0.1:6379\n$expected"} {
         error "Unexpected client output: $output"
     }
     set received [read $serverChannel [string length $expected]]
@@ -73,22 +73,30 @@ proc cliDisconnectClient {channel host port} {
     set ::cliDisconnected 1
 }
 
-# Checks a child exit status; returns nothing and closes the caller's pipeline channel.
+# Sends malformed reply bytes; returns nothing and closes its accepted socket.
+proc cliSendInvalidReply {channel host port} {
+    fconfigure $channel -translation binary -buffering none
+    puts -nonewline $channel "invalid reply\r\n"
+    close $channel
+    set ::cliDisconnected 1
+}
+
+# Checks a child failure status; returns nothing and closes the caller's pipeline channel.
 proc cliExpectFailedExit {channel} {
     set failed [catch {close $channel} result options]
     if {!$failed} {
-        error "Expected CLI exit status 1 after send failure"
+        error "Expected CLI exit status 1 after disconnect"
     }
     set errorCode [dict get $options -errorcode]
     if {[lindex $errorCode 0] ne "CHILDSTATUS" || [lindex $errorCode 2] != 1} {
-        error "Expected CLI exit status 1 after send failure: $result"
+        error "Expected CLI exit status 1 after disconnect: $result"
     }
 }
 
-# Checks that a disconnected peer produces a reported send failure; returns nothing and closes channels.
-proc cliExpectSendFailure {executable port} {
+# Checks a peer failure is reported; returns nothing and closes listener and CLI channels.
+proc cliExpectPeerFailure {executable port callback errorPattern} {
     set ::cliDisconnected 0
-    set listener [socket -server cliDisconnectClient -myaddr 127.0.0.1 $port]
+    set listener [socket -server $callback -myaddr 127.0.0.1 $port]
     set channel [open [list | $executable 2>@1] r+]
     try {
         fconfigure $channel -buffering none
@@ -102,8 +110,8 @@ proc cliExpectSendFailure {executable port} {
         catch {close $channel write}
         set output [read $channel]
         cliExpectFailedExit $channel
-        if {![string match "*send:*" $output]} {
-            error "Expected a send error, got: $output"
+        if {![regexp $errorPattern $output]} {
+            error "Expected a connection error, got: $output"
         }
     } finally {
         catch {close $channel}
@@ -120,9 +128,12 @@ try {
     cliExpectDecoded $cliExecutable $serverChannel "\n" "\n"
     # EOF without a newline preserves exactly the five input bytes.
     cliExpectDecoded $cliExecutable $serverChannel "hello" "hello"
+    # The CLI waits for and displays each reply on the same connection.
+    cliExpectDecoded $cliExecutable $serverChannel "one\ntwo\n" "one\ntwo\n"
     cliExpectInteractive $cliExecutable $serverChannel
 } finally {
     serverStop $serverChannel
 }
-cliExpectSendFailure $cliExecutable $serverPort
+cliExpectPeerFailure $cliExecutable $serverPort cliDisconnectClient {send:|receive server reply}
+cliExpectPeerFailure $cliExecutable $serverPort cliSendInvalidReply {Invalid server reply}
 puts "PASS: cli integration check"
