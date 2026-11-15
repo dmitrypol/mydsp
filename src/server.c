@@ -3,8 +3,9 @@
 /* Expose POSIX socket APIs while compiling as strict C11. */
 #define _POSIX_C_SOURCE 200809L
 
-#include "options.h"
+#include "server.h"
 #include "network.h"
+#include "options.h"
 #include "protocol.h"
 
 #include <arpa/inet.h>
@@ -17,23 +18,20 @@
 
 #define SERVER_READ_BUFFER_SIZE_BYTES 4096
 
-static int serverVerboseEnabled = 0;
-static int serverPortNumber = NETWORK_DEFAULT_PORT;
-
-/* Binds the socket to all IPv4 interfaces at serverPortNumber; returns 0 or -1; allocates nothing. */
-static int serverSocketBind(int socketDescriptor)
+/* Binds the socket to all IPv4 interfaces at the configured port; returns 0 or -1; allocates nothing. */
+static int serverSocketBind(int socketDescriptor, const serverConfig *config)
 {
     struct sockaddr_in address;
 
     memset(&address, 0, sizeof(address));
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_ANY);
-    address.sin_port = htons(serverPortNumber);
+    address.sin_port = htons(config->portNumber);
     return bind(socketDescriptor, (struct sockaddr *)&address, sizeof(address));
 }
 
 /* Opens a TCP listener and reports failures; returns its descriptor (caller closes), or -1. */
-static int serverListenOpen(void)
+static int serverListenOpen(const serverConfig *config)
 {
     int reuseAddressEnabled = 1;
     int listenDescriptor = socket(AF_INET, SOCK_STREAM, 0);
@@ -45,7 +43,7 @@ static int serverListenOpen(void)
     if (setsockopt(listenDescriptor, SOL_SOCKET, SO_REUSEADDR, &reuseAddressEnabled, sizeof(reuseAddressEnabled)) != 0) {
         return networkSocketFail(listenDescriptor, "setsockopt (SO_REUSEADDR)");
     }
-    if (serverSocketBind(listenDescriptor) != 0) {
+    if (serverSocketBind(listenDescriptor, config) != 0) {
         return networkSocketFail(listenDescriptor, "bind");
     }
     if (listen(listenDescriptor, SOMAXCONN) != 0) {
@@ -55,7 +53,7 @@ static int serverListenOpen(void)
 }
 
 /* Decodes, optionally logs, and echoes one string; returns 0 or -1; frees decoded and encoded text. */
-static int serverFrameProcess(int clientDescriptor, const char *frame)
+static int serverFrameProcess(int clientDescriptor, const char *frame, const serverConfig *config)
 {
     // decode
     char *decodedString = protocolDecodeString(frame);
@@ -64,7 +62,7 @@ static int serverFrameProcess(int clientDescriptor, const char *frame)
         return 0;
     }
     // print if verbose
-    if (serverVerboseEnabled) {
+    if (config->verboseEnabled) {
         fputs(decodedString, stdout);
         fflush(stdout);
     }
@@ -81,7 +79,7 @@ static int serverFrameProcess(int clientDescriptor, const char *frame)
 }
 
 /* Reads and echoes one string frame per read; closes the socket and returns nothing; owns no allocations. */
-static void serverClientServe(int clientDescriptor)
+static void serverClientServe(int clientDescriptor, const serverConfig *config)
 {
     // buffer for incoming socket bytes
     char receivedBytes[SERVER_READ_BUFFER_SIZE_BYTES];
@@ -95,7 +93,7 @@ static void serverClientServe(int clientDescriptor)
         }
         // marks end of received bytes so decoder expects null terminated C string
         receivedBytes[receivedSizeBytes] = '\0';
-        if (serverFrameProcess(clientDescriptor, receivedBytes) != 0) {
+        if (serverFrameProcess(clientDescriptor, receivedBytes, config) != 0) {
             break;
         }
     }
@@ -103,13 +101,13 @@ static void serverClientServe(int clientDescriptor)
 }
 
 /* Accepts and serves clients one at a time, forever; returns nothing. */
-static void serverClientsAccept(int listenDescriptor)
+static void serverClientsAccept(int listenDescriptor, const serverConfig *config)
 {
     for (;;) {
         int clientDescriptor = accept(listenDescriptor, NULL, NULL);
 
         if (clientDescriptor >= 0) {
-            serverClientServe(clientDescriptor);
+            serverClientServe(clientDescriptor, config);
         }
     }
 }
@@ -117,16 +115,21 @@ static void serverClientsAccept(int listenDescriptor)
 /* Starts the server; returns EXIT_FAILURE if the port cannot be opened, never returns otherwise. */
 int main(int argc, char **argv)
 {
-    if (optionsServerParse(argc, argv, &serverPortNumber, &serverVerboseEnabled) != 0) {
+    serverConfig config = {
+        .portNumber = NETWORK_DEFAULT_PORT,
+        .verboseEnabled = 0
+    };
+
+    if (optionsServerParse(argc, argv, &config) != 0) {
         return EXIT_FAILURE;
     }
-    int listenDescriptor = serverListenOpen();
+    int listenDescriptor = serverListenOpen(&config);
 
     if (listenDescriptor < 0) {
         return EXIT_FAILURE;
     }
-    printf("DSP server listening on port %d\n", serverPortNumber);
+    printf("DSP server listening on port %d\n", config.portNumber);
     fflush(stdout);
-    serverClientsAccept(listenDescriptor);
+    serverClientsAccept(listenDescriptor, &config);
     return EXIT_SUCCESS;
 }

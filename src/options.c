@@ -64,16 +64,16 @@ static int optionsPortParse(int argc, char **argv, int *portNumber)
     return 0;
 }
 
-/* Parses server port and verbose options; returns 0 or -1 and sets caller-owned values; allocates nothing. */
-int optionsServerParse(int argc, char **argv, int *portNumber, int *verboseEnabled)
+/* Parses server port and verbose options into caller-owned config; returns 0 or -1; allocates nothing. */
+int optionsServerParse(int argc, char **argv, serverConfig *config)
 {
-    if (optionsPortParse(argc, argv, portNumber) != 0) {
+    if (optionsPortParse(argc, argv, &config->portNumber) != 0) {
         return -1;
     }
-    *verboseEnabled = 0;
+    config->verboseEnabled = 0;
     for (int argIndex = 1; argIndex < argc; argIndex++) {
         if (strcmp(argv[argIndex], OPTIONS_VERBOSE_FLAG) == 0) {
-            *verboseEnabled = 1;
+            config->verboseEnabled = 1;
         }
     }
     return 0;
