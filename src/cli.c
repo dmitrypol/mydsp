@@ -50,8 +50,8 @@ static int cliInputRead(char *lineBuffer, size_t bufferSizeBytes)
     return fgets(lineBuffer, (int)bufferSizeBytes, stdin) != NULL;
 }
 
-/* Encodes and sends stdin lines; returns nothing and frees each encoded buffer. */
-static void cliInputForward(int socketDescriptor)
+/* Encodes and sends stdin lines; returns an exit status and frees each encoded buffer. */
+static int cliInputForward(int socketDescriptor)
 {
     char lineBuffer[CLI_LINE_BUFFER_SIZE_BYTES];
 
@@ -60,14 +60,19 @@ static void cliInputForward(int socketDescriptor)
         char *encodedString = protocolEncodeString(lineBuffer);
 
         if (encodedString == NULL) {
-            return;
+            return EXIT_FAILURE;
         }
-        write(socketDescriptor, encodedString, strlen(encodedString));
+        int sendResult = networkSendAll(socketDescriptor, encodedString, strlen(encodedString));
         free(encodedString);
+        if (sendResult != 0) {
+            return EXIT_FAILURE;
+        }
     }
+    // return success on normal EOF, failure on encoding/send failure
+    return EXIT_SUCCESS;
 }
 
-/* Connects to the server and forwards stdin; returns EXIT_FAILURE if the connection cannot be opened. */
+/* Connects and forwards stdin; returns an exit status and closes its socket; allocates nothing. */
 int main(void)
 {
     int socketDescriptor = cliConnectOpen();
@@ -77,7 +82,7 @@ int main(void)
     }
     printf("Connected to %s:%d\n", CLI_SERVER_HOST, NETWORK_DEFAULT_PORT);
     fflush(stdout);
-    cliInputForward(socketDescriptor);
+    int exitStatus = cliInputForward(socketDescriptor);
     close(socketDescriptor);
-    return EXIT_SUCCESS;
+    return exitStatus;
 }

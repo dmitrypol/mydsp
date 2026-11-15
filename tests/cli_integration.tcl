@@ -67,6 +67,48 @@ proc cliExpectInteractive {executable serverChannel} {
     }
 }
 
+# Disconnects a real client immediately; returns nothing and closes its accepted socket.
+proc cliDisconnectClient {channel host port} {
+    close $channel
+}
+
+# Checks a child exit status; returns nothing and closes the caller's pipeline channel.
+proc cliExpectFailedExit {channel} {
+    set failed [catch {close $channel} result options]
+    if {!$failed} {
+        error "Expected CLI exit status 1 after send failure"
+    }
+    set errorCode [dict get $options -errorcode]
+    if {[lindex $errorCode 0] ne "CHILDSTATUS" || [lindex $errorCode 2] != 1} {
+        error "Expected CLI exit status 1 after send failure: $result"
+    }
+}
+
+# Checks that a disconnected peer produces a reported send failure; returns nothing and closes channels.
+proc cliExpectSendFailure {executable port} {
+    set listener [socket -server cliDisconnectClient -myaddr 127.0.0.1 $port]
+    set channel [open [list | $executable 2>@1] r+]
+    try {
+        fconfigure $channel -buffering none
+        gets $channel
+        update
+        after 100
+        foreach line {first second third} {
+            catch {puts $channel $line}
+            after 50
+        }
+        catch {close $channel write}
+        set output [read $channel]
+        cliExpectFailedExit $channel
+        if {![string match "*send:*" $output]} {
+            error "Expected a send error, got: $output"
+        }
+    } finally {
+        catch {close $channel}
+        close $listener
+    }
+}
+
 set serverChannel [serverStart $serverExecutable $serverPort --verbose]
 fconfigure $serverChannel -translation binary -encoding binary
 try {
@@ -80,4 +122,5 @@ try {
 } finally {
     serverStop $serverChannel
 }
+cliExpectSendFailure $cliExecutable $serverPort
 puts "PASS: cli integration check"
